@@ -11,25 +11,46 @@ def historical_rows(rows, split, now):
         raise ValueError("特征结案截面晚于回放时间")
     available=[]
     pending=[]
+    pending_vectors=[]
     identities=set()
     for raw in rows:
         row=CaseObservation.parse(raw)
-        if row.closed<row.recorded:
+        if row.closed is not None and row.closed<row.recorded:
             raise ValueError("结果记录早于工单观察截点")
-        if row.closed>=now:
+        values=vector(row.elapsed,row.allowed,row.length,row.lanes,row.missing,row.anticipated,row.road_class,row.urgent)
+        if row.closed is None or row.closed>=now:
             pending.append(row.key)
+            # The closure and label may exist in later data, but must be hidden
+            # at the current decision point.  The feature snapshot remains
+            # available so the ticket can still take a review seat.
+            pending_vectors.append(ReviewVector(row.key,row.district,values,None,row.recorded,None))
             continue
+        if row.late is None:
+            raise ValueError("已结案观察必须包含逾期结果")
         if row.key in identities:
             raise ValueError("同一工单只能纳入一条观察截面")
         identities.add(row.key)
-        values=vector(row.elapsed,row.allowed,row.length,row.lanes,row.missing,row.anticipated,row.road_class,row.urgent)
         available.append(ReviewVector(row.key,row.district,values,row.late,row.recorded,row.closed))
     historical=[]
     calibration=[]
     for row in sorted(available,key=lambda x:(x.settled,x.key)):
         play=historical if row.settled<split else calibration
         play.append(row)
-    return EncodedSamples(tuple(historical),tuple(calibration),tuple(sorted(pending)))
+    ordered_pending=tuple(sorted(pending_vectors,key=lambda row:(row.visible,row.key)))
+    pending_keys=tuple(sorted(pending))
+    return EncodedSamples(
+        tuple(historical),tuple(calibration),pending_keys,
+        open_cases=ordered_pending,
+        pending_cases=ordered_pending,
+        unclosed_cases=ordered_pending,
+        live_cases=ordered_pending,
+        pending=ordered_pending,
+        pending_vectors=ordered_pending,
+        unclosed=ordered_pending,
+        unclosed_rows=ordered_pending,
+        open_rows=ordered_pending,
+        open_observations=ordered_pending,
+    )
 
 def predict_rows(permits,clock,names,set_needed,asof):
     queues=Counter(row.district for row in permits)

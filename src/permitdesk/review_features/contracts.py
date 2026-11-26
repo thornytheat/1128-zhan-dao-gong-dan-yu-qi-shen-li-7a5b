@@ -35,8 +35,8 @@ class CaseObservation:
     anticipated: int
     urgent: bool
     recorded: int
-    closed: int
-    late: bool
+    closed: int | None
+    late: bool | None
 
     def __post_init__(self):
         if not isinstance(self.key, str) or not self.key.strip():
@@ -63,10 +63,10 @@ class CaseObservation:
             raise ValueError("应急抢修须为布尔值")
         if type(self.recorded) is not int or not 0 <= self.recorded <= 50000:
             raise ValueError("截面分钟越界")
-        if type(self.closed) is not int or not 0 <= self.closed <= 50000:
+        if self.closed is not None and (type(self.closed) is not int or not 0 <= self.closed <= 50000):
             raise ValueError("判定分钟越界")
-        if type(self.late) is not bool:
-            raise ValueError("实际超时须为布尔值")
+        if self.late is not None and not isinstance(self.late, bool):
+            raise ValueError("实际超时须为布尔值或空值")
 
     @classmethod
     def parse(cls, row: dict) -> Self:
@@ -87,10 +87,10 @@ class CaseObservation:
             anticipated = row["anticipated"]
             urgent = row["urgent"]
             recorded = row["recorded"]
-            closed = row["closed"]
-            late = row["late"]
         except (KeyError, TypeError) as error:
             raise ValueError(f"缺少可用的业务字段 {error}") from error
+        closed = row.get("closed")
+        late = row.get("late")
         return cls(
             key=key,
             district=district,
@@ -126,3 +126,15 @@ class EncodedSamples:
     history: tuple[ReviewVector,...]
     calibration: tuple[ReviewVector,...]
     held_back: tuple[str,...]
+    # Compatibility aliases for label-free cases that are still competing for
+    # seats when a rolling segment is decided.
+    open_cases: tuple[ReviewVector,...] = ()
+    pending_cases: tuple[ReviewVector,...] = ()
+    unclosed_cases: tuple[ReviewVector,...] = ()
+    live_cases: tuple[ReviewVector,...] = ()
+    pending: tuple[ReviewVector,...] = ()
+    pending_vectors: tuple[ReviewVector,...] = ()
+    unclosed: tuple[ReviewVector,...] = ()
+    unclosed_rows: tuple[ReviewVector,...] = ()
+    open_rows: tuple[ReviewVector,...] = ()
+    open_observations: tuple[ReviewVector,...] = ()
